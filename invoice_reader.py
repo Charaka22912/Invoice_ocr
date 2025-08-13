@@ -118,6 +118,13 @@ def process_invoice_file(file_path):
             total=details[4],  # Can be JSON string if needed, here string assumed
             status="inprocess"
         )
+        send_to_apex({
+            "InvoiceNumber": details[0],
+            "PONumber": details[3],
+            "InvoiceDate": details[1],
+            "ReceivedDate": details[1],  # or another date if you have it
+            "Description": f"Invoice from {details[2]}"
+        })
         update_status(filename, "inprocess")  # status remains inprocess until approval
         print(f"✓ {filename} processed successfully and saved to DB (status: inprocess).")
         return {
@@ -130,6 +137,8 @@ def process_invoice_file(file_path):
                 "TotalAmount": details[4],
             }
         }
+        # Send extracted details to APEX
+
     else:
         update_status(filename, "uncomplete")
         shutil.move(inprocess_path, os.path.join(UNCOMPLETE_FOLDER, filename))
@@ -231,6 +240,30 @@ def upload_file():
 def list_uploaded_pdfs():
         files = [f for f in os.listdir(UPLOAD_FOLDER) if f.lower().endswith(".pdf")]
         return jsonify(files)
+
+import requests
+
+def send_to_apex(invoice_data):
+    """
+    invoice_data: dict with keys:
+    InvoiceNumber, PONumber, InvoiceDate, ReceivedDate, Description
+    """
+    url = "http://172.27.68.107:8080/ords/apex_default_ws/xxmbt/invoiceregistry/api/"
+    params = {
+        "P_INVOICE_NUM": invoice_data.get("InvoiceNumber", "N/A"),
+        "P_PO_NUMBER": invoice_data.get("PONumber", "N/A"),
+        "P_RECEIVED_DATE": invoice_data.get("ReceivedDate", invoice_data.get("InvoiceDate", "01-JAN-1970")),
+        "P_INVOICE_DATE": invoice_data.get("InvoiceDate", "01-JAN-1970"),
+        "P_INVOICE_DESCRIPTION": invoice_data.get("Description", "")
+    }
+    try:
+        response = requests.get(url, params=params)
+        if response.status_code == 200:
+            print("✅ Sent to APEX successfully:", response.text)
+        else:
+            print("❌ Failed to send to APEX:", response.status_code, response.text)
+    except Exception as e:
+        print("❌ Error sending to APEX:", e)
 
 if __name__ == "__main__":
     app.run(debug=True)
